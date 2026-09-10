@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
+
+@layer base {
+  body {
+    @apply bg-base-100 text-base-content min-h-screen relative overflow-x-hidden;
+    font-family: "Inter", sans-serif;
+    background: radial-gradient(circle at 50% 0%, rgba(247, 147, 26, 0.05) 0%, rgba(0, 0, 0, 0) 50%),
+                radial-gradient(circle at 80% 50%, rgba(59, 130, 246, 0.03) 0%, rgba(0, 0, 0, 0) 50%),
+                var(--fallback-b1,oklch(var(--b1)/1));
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-base-200/40 backdrop-blur-md border border-base-content/5 rounded-2xl shadow-xl hover:shadow-2xl transition-all duration-300;
+  }
+
+  .stat-card {
+    @apply glass-card p-6 flex flex-col gap-2 hover:border-primary/30 transition-all duration-300;
+  }
+
+  .stat-value {
+    @apply text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent;
+  }
+
+  .stat-label {
+    @apply text-sm text-base-content/60 font-medium uppercase tracking-wider;
+  }
+
+  .glow-primary {
+    box-shadow: 0 0 20px rgba(247, 147, 26, 0.15);
+  }
+
+  .btn-gradient {
+    @apply bg-gradient-to-r from-primary to-amber-500 text-white border-0 
+           hover:from-primary/90 hover:to-amber-500/90 
+           shadow-lg shadow-primary/25 hover:shadow-primary/40 
+           transition-all duration-300;
+  }
+
+  .input-styled {
+    @apply input input-bordered bg-base-300/50 border-base-300 
+           focus:border-primary focus:ring-2 focus:ring-primary/20 
+           transition-all duration-200;
+  }
+
+  .page-container {
+    @apply flex flex-col gap-6 px-4 py-6 lg:py-10 lg:px-10 max-w-7xl mx-auto w-full;
+  }
+
+  .section-title {
+    @apply text-2xl font-bold text-base-content;
+  }
+
+  .fade-in {
+    animation: fadeIn 0.5s ease-out;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 5px rgba(247, 147, 26, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 20px rgba(247, 147, 26, 0.4);
+  }
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}

@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                        String         @id @default(cuid())
+  email                     String?        @unique
+  nwcUrl                    String?
+  publicKey                 String         @unique
+  displayName               String?
+  avatarUrl                 String?
+  nip05                     String?
+  sendPaymentNotifications  Boolean        @default(true)
+  telegramChatId            String?
+  telegramUsername          String?
+  sendTelegramNotifications Boolean        @default(true)
+  lastLoginAt               DateTime?
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+  subscriptions             Subscription[]
+  wallets                   Wallet[]
+}
+
+model Wallet {
+  id            String         @id @default(cuid())
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  provider      String         // "NWC" | "LNBITS" | "BLINK"
+  nwcUrl        String?        // Encrypted NWC URL
+  lnbitsUrl     String?        // LNbits Host URL (e.g. https://legend.lnbits.com)
+  lnbitsApiKey  String?        // Encrypted LNbits Admin API Key
+  blinkApiKey   String?        // Encrypted Blink API Key
+  blinkWalletId String?        // Blink BTC Wallet ID
+  isDefault     Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  subscriptions Subscription[]
+
+  @@index([userId])
+}
+
+model Subscription {
+  id                            String      @id @default(cuid())
+  userId                        String
+  user                          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  walletId                      String?
+  wallet                        Wallet?     @relation(fields: [walletId], references: [id], onDelete: SetNull)
+  name                          String?
+  nostrWalletConnectUrl         String?
+  recipients                    Recipient[]
+  message                       String?
+  payerData                     String?
+  sleepDuration                 String?
+  cronExpression                String?
+  createdAt                     DateTime    @default(now())
+  lastEventDateTime             DateTime?
+  lastSuccessfulPaymentDateTime DateTime?
+  lastFailedPaymentDateTime     DateTime?
+  numSuccessfulPayments         Int         @default(0)
+  numFailedPayments             Int         @default(0)
+  retryCount                    Int         @default(0)
+  email                         String?
+  sendPaymentNotifications      Boolean     @default(true)
+  isActive                      Boolean     @default(true)
+
+  @@index([userId])
+  @@index([walletId])
+}
+
+model Recipient {
+  id               String       @id @default(cuid())
+  subscriptionId   String
+  subscription     Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  lightningAddress String
+  amount           Int
+  currency         String       @default("SATS")
+  label            String?
+  order            Int          @default(0)
+
+  @@index([subscriptionId])
+}
+
+model PaymentLog {
+  id               String   @id @default(cuid())
+  subscriptionId   String
+  recipientAddress String
+  amount           Int
+  currency         String
+  satoshiAmount    Int
+  status           String // "success" | "failed"
+  errorMessage     String?
+  preimage         String?
+  createdAt        DateTime @default(now())
+
+  @@index([subscriptionId])
+}
+
+model RateLimit {
+  key       String   @id
+  count     Int
+  resetAt   DateTime
+}
