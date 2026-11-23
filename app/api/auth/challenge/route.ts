@@ -10,13 +10,14 @@ import {
   applySignedRateLimit,
   extractClientIp,
 } from "@/lib/rateLimit";
+import { isSecureRequest } from "@/lib/cookie-security";
 
 export const dynamic = "force-dynamic";
 
 const RATE_LIMIT_WINDOW = 60 * 60 * 1000;
-const RATE_LIMIT_MAX = 10;
+const RATE_LIMIT_MAX = 30;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const headerStore = await headers();
     const ip = extractClientIp(headerStore);
@@ -42,7 +43,7 @@ export async function GET() {
     const cookieStore = await cookies();
     cookieStore.set(AUTH_CHALLENGE_COOKIE, challengeToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isSecureRequest(request),
       sameSite: "lax",
       maxAge: 120,
       path: "/",

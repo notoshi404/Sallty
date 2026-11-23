@@ -7,10 +7,18 @@ import { toast } from "react-hot-toast";
 import clsx from "clsx";
 import { ThemeToggle } from "./ThemeToggle";
 import { Zap, Plus, Mail, Settings, LogOut, LayoutDashboard, Menu, X } from "lucide-react";
+import { webln } from "@getalby/sdk";
+import type { User } from "@prisma/client";
 
 interface NavbarProps {
      pubkey?: string;
-     user?: any;
+     user?: Pick<User, "avatarUrl" | "displayName" | "nip05"> | null;
+}
+
+interface WalletItem {
+     id: string;
+     provider: "NWC" | "LNBITS" | "BLINK";
+     isDefault: boolean;
 }
 
 export function Navbar({ pubkey, user }: NavbarProps) {
@@ -23,44 +31,95 @@ export function Navbar({ pubkey, user }: NavbarProps) {
      const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
      useEffect(() => {
+          let cancelled = false;
+
           fetch("/api/user")
                .then((res) => res.ok ? res.json() : null)
                .then((data) => {
-                    if (data) {
+                    if (data && !cancelled) {
                          setProfileEmail(data.email || null);
-                         const walletConnected = !!data.hasWallet;
-                         setHasWallet(walletConnected);
-                         if (walletConnected) {
-                              setBalanceLoading(true);
-                              fetch("/api/user/balance")
-                                   .then((r) => r.ok ? r.json() : null)
-                                   .then((b) => {
-                                        if (b?.balance != null) setWalletBalance(b.balance);
-                                   })
-                                   .catch((err) => console.error("Failed to fetch balance:", err))
-                                   .finally(() => setBalanceLoading(false));
-                         } else {
-                              setWalletBalance(null);
-                         }
                     }
                })
                .catch((err) => console.error("Failed to fetch user profile:", err));
+
+          const fetchDefaultWalletBalance = async () => {
+               try {
+                    const walletsResponse = await fetch("/api/wallets");
+                    if (!walletsResponse.ok) {
+                         throw new Error("Failed to fetch wallets");
+                    }
+
+                    const wallets: WalletItem[] = await walletsResponse.json();
+                    const defaultWallet = wallets.find((wallet) => wallet.isDefault) || wallets[0];
+
+                    if (cancelled) return;
+                    setHasWallet(!!defaultWallet);
+                    setWalletBalance(null);
+
+                    if (!defaultWallet) return;
+
+                    setBalanceLoading(true);
+                    const response = await fetch(`/api/wallets/${defaultWallet.id}/test`);
+                    if (!response.ok) {
+                         throw new Error("Failed to fetch default wallet balance");
+                    }
+
+                    const result = await response.json();
+                    if (!result.ok) return;
+
+                    let balance: number | null = null;
+                    if (result.provider === "NWC" && result.nwcUrl) {
+                         const provider = new webln.NostrWebLNProvider({
+                              nostrWalletConnectUrl: result.nwcUrl,
+                         });
+                         try {
+                              await provider.enable();
+                              const info = await provider.getBalance();
+                              balance = info.balance;
+                         } finally {
+                              provider.close();
+                         }
+                    } else if (typeof result.balanceSats === "number") {
+                         balance = result.balanceSats;
+                    }
+
+                    if (!cancelled) setWalletBalance(balance);
+               } catch (err) {
+                    console.error("Failed to fetch default wallet balance:", err);
+               } finally {
+                    if (!cancelled) setBalanceLoading(false);
+               }
+          };
+
+          void fetchDefaultWalletBalance();
+          return () => {
+               cancelled = true;
+          };
      }, []);
+
+     useEffect(() => {
+          setMobileMenuOpen(false);
+     }, [pathname]);
 
      const truncatedPubkey = pubkey
           ? `${ pubkey.slice(0, 8) }...${ pubkey.slice(-4) }`
           : null;
 
      const handleLogout = async () => {
-          const res = await fetch("/api/auth/logout", { method: "POST" });
-          if (!res.ok) {
-               const errorText = await res.text();
-               toast.error(errorText || "Logout failed");
-               return;
+          try {
+               const res = await fetch("/api/auth/logout", { method: "POST" });
+               if (!res.ok) {
+                    const errorText = await res.text();
+                    toast.error(errorText || "Logout failed");
+                    return;
+               }
+               toast.success("Logged out");
+               router.push("/");
+               router.refresh();
+          } catch (error) {
+               console.error("Logout request failed:", error);
+               toast.error("Logout failed. Please try again.");
           }
-          toast.success("Logged out");
-          router.push("/");
-          router.refresh();
      };
 
      const navLinks = [
@@ -69,7 +128,7 @@ export function Navbar({ pubkey, user }: NavbarProps) {
      ];
 
      return (
-          <nav className="navbar bg-base-100/80 backdrop-blur-md border-b border-base-content/5 sticky top-0 z-50 h-16">
+          <nav className="navbar relative bg-base-100/80 backdrop-blur-md border-b border-base-content/5 sticky top-0 z-50 h-16">
                <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
                     {/* Left: Brand Logo & Mobile Toggle */}
                     <div className="flex items-center gap-3">
@@ -78,6 +137,8 @@ export function Navbar({ pubkey, user }: NavbarProps) {
                               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                               className="sm:hidden btn btn-ghost btn-circle btn-sm"
                               aria-label="Toggle Navigation Menu"
+                              aria-expanded={mobileMenuOpen}
+                              aria-controls="mobile-navigation"
                          >
                               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
                          </button>
@@ -211,7 +272,10 @@ export function Navbar({ pubkey, user }: NavbarProps) {
 
                {/* Mobile Hamburger Dropdown Menu Drawer */}
                {mobileMenuOpen && (
-                    <div className="sm:hidden border-b border-base-content/10 bg-base-100/95 backdrop-blur-xl px-4 py-3 space-y-1">
+                    <div
+                         id="mobile-navigation"
+                         className="absolute left-0 right-0 top-full sm:hidden border-b border-base-content/10 bg-base-100/95 backdrop-blur-xl px-4 py-3 space-y-1 shadow-lg"
+                    >
                          {navLinks.map((link) => (
                               <Link
                                    key={link.href}

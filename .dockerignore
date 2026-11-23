@@ -1,12 +1,12 @@
 node_modules
 .next
 .git
+.agents
+.env*
 *.db
 *.db-journal
-.env
-.env.local
-.env.development
-.env.production
+coverage
+*.log
 build.log
 README.md
 .gitignore

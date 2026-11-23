@@ -8,6 +8,7 @@ import {
   AUTH_CHALLENGE_COOKIE,
   validateChallengeToken,
 } from "@/lib/challenges";
+import { getRequestOrigin } from "@/lib/cookie-security";
 
 const EVENT_MAX_AGE_SECONDS = Number.parseInt(
   process.env.AUTH_EVENT_MAX_AGE_SECONDS || "90",
@@ -78,7 +79,8 @@ export async function POST(request: Request) {
       return new NextResponse("Invalid origin", { status: 401 });
     }
 
-    const isSameOrigin = signedUrl.origin === requestUrl.origin;
+    const requestOrigin = getRequestOrigin(request);
+    const isSameOrigin = requestOrigin !== null && signedUrl.origin === requestOrigin;
     const isExactPath = signedUrl.pathname === requestUrl.pathname;
 
     if (!isSameOrigin || !isExactPath) {
@@ -122,7 +124,7 @@ export async function POST(request: Request) {
       update: updateData,
     });
 
-    await createSession(user.id, pubkey);
+    await createSession(user.id, pubkey, request);
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { isSecureRequest } from "@/lib/cookie-security";
 import type { User } from "@prisma/client";
 
 // JWT_SECRET ต้องตั้งค่าใน environment variables
@@ -23,7 +24,8 @@ export interface SessionPayload {
 
 export async function createSession(
      userId: string,
-     pubkey: string
+     pubkey: string,
+     request: Request
 ): Promise<string> {
      const token = await new SignJWT({ userId, pubkey })
           .setProtectedHeader({ alg: "HS256" })
@@ -34,7 +36,7 @@ export async function createSession(
      const cookieStore = await cookies();
      cookieStore.set(COOKIE_NAME, token, {
           httpOnly: true,
-          secure: process.env.NODE_ENV === "production",
+          secure: isSecureRequest(request),
           sameSite: "lax",
           maxAge: 30 * 24 * 60 * 60, // 30 days
           path: "/",

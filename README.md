@@ -53,7 +53,7 @@ JWT_SECRET="your-random-jwt-secret-here"
 DATA_ENCRYPTION_KEY="your-random-encryption-key-here"
 
 # Database
-DATABASE_URL="file:./dev.db"
+DATABASE_URL="postgresql://sallty:sallty@localhost:5432/sallty?schema=public"
 
 # Inngest (use "local" for development)
 INNGEST_EVENT_KEY="local"
@@ -79,6 +79,17 @@ npm run inngest:dev
 ```
 
 Open [http://localhost:8081](http://localhost:8081) to access Sallty.
+
+### Run with Docker Compose
+
+The Compose stack includes both the Sallty app and a local Inngest dev server:
+
+```bash
+docker compose up --build
+```
+
+Open [http://localhost:8081](http://localhost:8081) for Sallty and
+[http://localhost:8288](http://localhost:8288) for the Inngest dev dashboard.
 
 ## Cron Expression Guide
 
