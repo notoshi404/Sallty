@@ -77,6 +77,11 @@ export async function requireAuth(): Promise<User> {
      return user;
 }
 
+export async function getAdminUser(): Promise<User | null> {
+     const user = await getAuthenticatedUser();
+     return user?.role === "ADMIN" ? user : null;
+}
+
 export async function destroySession(): Promise<void> {
      const cookieStore = await cookies();
      cookieStore.delete(COOKIE_NAME);

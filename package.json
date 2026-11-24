@@ -8,14 +8,15 @@
           "start": "next start",
           "lint": "next lint",
           "type-check": "tsc --noEmit",
-          "test": "npx tsx --env-file=.env lib/utils.test.ts && npx tsx lib/import-recipients.test.ts",
+          "test": "npx tsx --env-file=.env lib/utils.test.ts && npx tsx lib/import-recipients.test.ts && npx tsx lib/telegram-webhook.test.ts",
           "db:generate": "prisma generate",
           "db:push": "prisma db push",
           "db:migrate": "prisma migrate dev",
           "db:studio": "prisma studio",
           "db:seed": "tsx prisma/seed.ts",
           "inngest:dev": "npx inngest-cli@latest dev",
-          "telegram:poll": "node scripts/telegram-poll.js"
+          "telegram:poll": "node scripts/telegram-poll.js",
+          "telegram:webhook": "node scripts/telegram-webhook.js"
      },
      "dependencies": {
           "@getalby/bitcoin-connect-react": "^3.8.2",

@@ -1,6 +1,6 @@
 /**
  * Telegram Bot Long-Polling Script for Local Development
- * Handles /start <token> for auto-connect and general /start greeting
+ * Forwards Telegram updates to the app webhook so both transports share the same handler.
  * 
  * Run: npm run telegram:poll
  */
@@ -8,6 +8,7 @@
 // Load .env manually without dotenv dependency
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const envPath = path.join(__dirname, "..", ".env");
 if (fs.existsSync(envPath)) {
@@ -23,155 +24,79 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const crypto = require("crypto");
-const { PrismaClient } = require("@prisma/client");
-
-const prisma = new PrismaClient();
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const JWT_SECRET = process.env.JWT_SECRET || "fallback-secret";
+const WEBHOOK_URL = process.env.TELEGRAM_POLL_WEBHOOK_URL || "http://127.0.0.1:8081/api/telegram/webhook";
+const JWT_SECRET = process.env.JWT_SECRET;
 
 if (!BOT_TOKEN) {
   console.error("[telegram-poll] TELEGRAM_BOT_TOKEN not set in .env");
   process.exit(1);
 }
 
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  console.error("[telegram-poll] JWT_SECRET must be configured with at least 32 characters");
+  process.exit(1);
+}
+
+const WEBHOOK_SECRET = crypto
+  .createHmac("sha256", JWT_SECRET)
+  .update("sallty:telegram-webhook:v1")
+  .digest("hex");
 const BASE_URL = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
 let lastUpdateId = 0;
+async function forwardUpdate(update) {
+  const res = await fetch(WEBHOOK_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET,
+    },
+    body: JSON.stringify(update),
+  });
 
-/** Send a message to Telegram */
-async function sendMessage(chatId, text) {
-  try {
-    const res = await fetch(`${BASE_URL}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true }),
-    });
-    const data = await res.json();
-    if (!data.ok) console.error("[telegram-poll] sendMessage failed:", data);
-    return data.ok;
-  } catch (e) {
-    console.error("[telegram-poll] sendMessage error:", e.message);
-  }
-}
-
-/** Verify connect token (same logic as lib/telegram.ts) */
-function verifyConnectToken(token) {
-  try {
-    const rawToken = Buffer.from(token, "base64url").toString("utf8");
-    const parts = rawToken.split("_");
-    if (parts.length !== 3) return null;
-
-    const [userId, timestampStr, hmac] = parts;
-    const timestamp = parseInt(timestampStr, 10);
-    if (isNaN(timestamp)) return null;
-
-    // 24-hour TTL
-    if (Date.now() - timestamp > 24 * 60 * 60 * 1000) return null;
-
-    const payload = `${userId}:${timestampStr}`;
-    const expectedHmac = crypto
-      .createHmac("sha256", JWT_SECRET)
-      .update(payload)
-      .digest("hex")
-      .slice(0, 16);
-
-    if (crypto.timingSafeEqual(Buffer.from(hmac), Buffer.from(expectedHmac))) {
-      return userId;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/** Handle incoming Telegram message */
-async function handleMessage(message) {
-  const chatId = String(message.chat.id);
-  const username = message.from?.username || null;
-  const firstName = message.from?.first_name || "there";
-  const text = (message.text || "").trim();
-
-  console.log(`[telegram-poll] Message from @${username || chatId}: ${text}`);
-
-  if (text.startsWith("/start")) {
-    const parts = text.split(" ");
-    const token = parts[1];
-
-    if (token) {
-      // Auto-connect with deep link token
-      const userId = verifyConnectToken(token);
-
-      if (userId) {
-        const user = await prisma.user.findUnique({ where: { id: userId } });
-
-        if (user) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: {
-              telegramChatId: chatId,
-              telegramUsername: username,
-              sendTelegramNotifications: true,
-            },
-          });
-
-          await sendMessage(
-            chatId,
-            `<b>Telegram Connected</b>\n\nYour Telegram account (@${username || "user"}) has been linked to Sallty.\nYou will now receive payment execution alerts directly in this chat.`
-          );
-
-          console.log(`[telegram-poll] Linked @${username} (chatId: ${chatId}) to userId: ${userId}`);
-          return;
-        }
-      }
-
-      // Token expired or invalid
-      await sendMessage(
-        chatId,
-        `<b>Invalid or Expired Link</b>\n\nPlease go to <b>Sallty → Settings → Notifications</b> and click <b>Connect Telegram</b> to generate a new connection link.`
-      );
-      return;
-    }
-
-    // General /start greeting
-    await sendMessage(
-      chatId,
-      `<b>Sallty Alerts Bot</b>\n\nHello ${firstName}!\n\nThis bot sends automated payment notifications for your Sallty account.\n\n<b>To connect:</b>\n1. Go to <b>Sallty → Settings → Notifications</b>\n2. Click <b>Connect Telegram</b>\n3. Tap <b>Start</b> in Telegram\n\nYour Chat ID: <code>${chatId}</code>`
-    );
-    return;
+  if (!res.ok) {
+    throw new Error(`Local Telegram webhook returned HTTP ${res.status}`);
   }
 }
 
 /** Long-poll loop */
 async function poll() {
-  console.log(`[telegram-poll] Starting Telegram polling for @sallty21bot...`);
+  console.log("[telegram-poll] Starting Telegram polling and forwarding updates to the local webhook...");
   console.log(`[telegram-poll] Press Ctrl+C to stop.\n`);
 
   while (true) {
     try {
-      const res = await fetch(
-        `${BASE_URL}/getUpdates?offset=${lastUpdateId + 1}&timeout=25&allowed_updates=["message"]`
-      );
+      const updatesUrl = new URL(`${BASE_URL}/getUpdates`);
+      updatesUrl.searchParams.set("offset", String(lastUpdateId + 1));
+      updatesUrl.searchParams.set("timeout", "25");
+      updatesUrl.searchParams.set("allowed_updates", JSON.stringify(["message"]));
+
+      const res = await fetch(updatesUrl);
       const data = await res.json();
 
       if (!data.ok) {
-        console.error("[telegram-poll] getUpdates error:", data);
-        await sleep(5000);
+        const retryAfter = data.parameters?.retry_after;
+        const retryDelay =
+          Number.isSafeInteger(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5000;
+        console.error(
+          `[telegram-poll] getUpdates failed (HTTP ${res.status}): ${data.description || "Telegram API error"}`
+        );
+        if (retryAfter) {
+          console.error(`[telegram-poll] Telegram requested a retry after ${retryAfter} seconds.`);
+        }
+        await sleep(retryDelay);
         continue;
       }
 
       for (const update of data.result) {
-        lastUpdateId = update.update_id;
         if (update.message) {
-          await handleMessage(update.message).catch((e) =>
-            console.error("[telegram-poll] handleMessage error:", e)
-          );
+          await forwardUpdate(update);
         }
+        lastUpdateId = update.update_id;
       }
     } catch (e) {
-      if (e.name !== "AbortError") {
-        console.error("[telegram-poll] Poll error:", e.message);
-      }
+      console.error("[telegram-poll] Poll error:", e.message);
       await sleep(3000);
     }
   }
@@ -182,10 +107,11 @@ function sleep(ms) {
 }
 
 // Graceful shutdown
-process.on("SIGINT", async () => {
+process.on("SIGINT", () => {
   console.log("\n[telegram-poll] Shutting down...");
-  await prisma.$disconnect();
   process.exit(0);
 });
+
+process.on("SIGTERM", () => process.exit(0));
 
 poll();

@@ -14,6 +14,11 @@ const EVENT_MAX_AGE_SECONDS = Number.parseInt(
   process.env.AUTH_EVENT_MAX_AGE_SECONDS || "90",
   10
 );
+const ADMIN_PUBKEY = process.env.ADMIN_PUBKEY?.trim().toLowerCase();
+
+if (ADMIN_PUBKEY && !/^[0-9a-f]{64}$/.test(ADMIN_PUBKEY)) {
+  throw new Error("ADMIN_PUBKEY must be a 64-character hexadecimal Nostr public key");
+}
 
 export async function POST(request: Request) {
   try {
@@ -102,6 +107,10 @@ export async function POST(request: Request) {
     const updateData: Record<string, any> = {
       lastLoginAt: new Date(),
     };
+
+    if (ADMIN_PUBKEY === pubkey.toLowerCase()) {
+      updateData.role = "ADMIN";
+    }
 
     if (profile?.displayName) {
       updateData.displayName = sanitizeHtml(profile.displayName, { allowedTags: [] });

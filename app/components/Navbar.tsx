@@ -6,13 +6,13 @@ import { useRouter, usePathname } from "next/navigation";
 import { toast } from "react-hot-toast";
 import clsx from "clsx";
 import { ThemeToggle } from "./ThemeToggle";
-import { Zap, Plus, Mail, Settings, LogOut, LayoutDashboard, Menu, X } from "lucide-react";
+import { Zap, Plus, Mail, Settings, LogOut, LayoutDashboard, Menu, X, ShieldCheck } from "lucide-react";
 import { webln } from "@getalby/sdk";
 import type { User } from "@prisma/client";
 
 interface NavbarProps {
      pubkey?: string;
-     user?: Pick<User, "avatarUrl" | "displayName" | "nip05"> | null;
+     user?: Pick<User, "avatarUrl" | "displayName" | "nip05" | "role"> | null;
 }
 
 interface WalletItem {
@@ -124,7 +124,10 @@ export function Navbar({ pubkey, user }: NavbarProps) {
 
      const navLinks = [
           { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard size={16} /> },
-          { href: "/create", label: "New Payment", icon: <Plus size={16} /> }
+          { href: "/create", label: "New Payment", icon: <Plus size={16} /> },
+          ...(user?.role === "ADMIN"
+               ? [{ href: "/admin", label: "Operations", icon: <ShieldCheck size={16} /> }]
+               : [])
      ];
 
      return (

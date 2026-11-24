@@ -33,6 +33,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Set DATA_ENCRYPTION_KEY in .env}
       AUTH_CHALLENGE_SECRET: ${AUTH_CHALLENGE_SECRET:-}
+      ADMIN_PUBKEY: ${ADMIN_PUBKEY:-}
       INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:-local}
       INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:-local}
       INNGEST_DEV: "1"
@@ -45,6 +46,8 @@ services:
       EMAIL_FROM: ${EMAIL_FROM:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_WEBHOOK_URL: ${TELEGRAM_WEBHOOK_URL:-https://sal.notoshi.win/api/telegram/webhook}
+      TELEGRAM_POLL_WEBHOOK_URL: ${TELEGRAM_POLL_WEBHOOK_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
